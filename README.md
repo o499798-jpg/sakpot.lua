@@ -1,0 +1,2 @@
+# sakpot.lua
+Yok
