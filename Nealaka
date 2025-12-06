@@ -1,0 +1,556 @@
+-- Death Note Script - Hybrid Notebook & Kill Menu (Fixed NPC Detection)
+if deathnote then return end
+deathnote = true
+
+-- Clean up any existing Death Note instances
+if _G.DeathNoteInstance then
+    _G.DeathNoteInstance:Destroy()
+    _G.DeathNoteInstance = nil
+end
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local mouse = player:GetMouse()
+
+-- OLD SCRIPT NPC DETECTION LOGIC (More permissive)
+local function partowner(part)
+    if part and part:IsDescendantOf(workspace) then
+        return true
+    end
+    return false
+end
+
+-- IMPROVED NPC DETECTION: Uses old script's method
+local function isnpc(model)
+    local humanoid = model:FindFirstChildOfClass("Humanoid")
+    local player = Players:GetPlayerFromCharacter(model)
+    return humanoid and not player
+end
+
+-- Create Death Note GUI
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "DeathNote"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- Store reference to prevent duplicates
+_G.DeathNoteInstance = ScreenGui
+
+-- Open Button (Small Notebook - Always Visible) - MOVED TO UPPER MIDDLE RIGHT
+local open = Instance.new("ImageButton")
+open.Parent = ScreenGui
+open.Position = UDim2.new(1, -110, 0.25, -75) -- CHANGED: Upper middle right (25% from top)
+open.Size = UDim2.new(0, 100, 0, 150)
+open.Image = "rbxassetid://18536731"
+open.BackgroundTransparency = 1
+open.ZIndex = 5
+
+-- Main Hybrid GUI (Notebook + Kill Menu) - SHRUNK HEIGHT
+local HybridFrame = Instance.new("Frame")
+HybridFrame.Size = UDim2.new(0, 640, 0, 475)
+HybridFrame.Position = UDim2.new(0.5, -320, 0.5, -237.5)
+HybridFrame.BackgroundTransparency = 1
+HybridFrame.Visible = false
+HybridFrame.ZIndex = 10
+HybridFrame.Parent = ScreenGui
+
+-- Notebook Section (Left Side) - PROPER 50% OPACITY
+local NotebookSection = Instance.new("Frame")
+NotebookSection.Size = UDim2.new(0, 320, 0, 475)
+NotebookSection.Position = UDim2.new(0, 0, 0, 0)
+NotebookSection.BackgroundColor3 = Color3.fromRGB(31, 31, 31)
+NotebookSection.BackgroundTransparency = 0.5
+NotebookSection.ZIndex = 11
+NotebookSection.Parent = HybridFrame
+
+-- Notebook Cover Image
+local notebookCover = Instance.new("ImageLabel", NotebookSection)
+notebookCover.BackgroundTransparency = 1
+notebookCover.Size = UDim2.new(1, 0, 1, 0)
+notebookCover.ZIndex = 12
+notebookCover.Image = "rbxassetid://18528551"
+
+-- Death Note Title
+local title = Instance.new("TextLabel", NotebookSection)
+title.BackgroundTransparency = 1
+title.Position = UDim2.new(0, 0, 0, 30)
+title.Size = UDim2.new(1, 0, 0, 30)
+title.ZIndex = 13
+title.Font = Enum.Font.Bodoni
+title.Text = "DEATH NOTE"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.TextSize = 18
+
+-- Info Text
+local body = Instance.new("TextLabel", NotebookSection)
+body.BackgroundTransparency = 1
+body.Position = UDim2.new(0, 15, 0, 80)
+body.Size = UDim2.new(0, 290, 0, 350)
+body.ZIndex = 13
+body.Font = Enum.Font.Garamond
+body.Text = "The human whose name is written in this note shall die.\n\nThis note will not take effect unless the writer has the person's face in their mind when writing their name.\n\nThis note shall become the property of the human world once it touches the ground."
+body.TextColor3 = Color3.fromRGB(255, 255, 255)
+body.TextSize = 14
+body.TextWrapped = true
+body.TextXAlignment = Enum.TextXAlignment.Left
+body.TextYAlignment = Enum.TextYAlignment.Top
+
+-- Kill Menu Section (Right Side) - 50% OPACITY
+local KillMenuSection = Instance.new("Frame")
+KillMenuSection.Size = UDim2.new(0, 320, 0, 475)
+KillMenuSection.Position = UDim2.new(0, 320, 0, 0)
+KillMenuSection.BackgroundColor3 = Color3.fromRGB(236, 236, 236)
+KillMenuSection.BackgroundTransparency = 0.5
+KillMenuSection.ZIndex = 11
+KillMenuSection.Parent = HybridFrame
+
+-- Page Image Overlay
+local pageOverlay = Instance.new("ImageLabel", KillMenuSection)
+pageOverlay.BackgroundTransparency = 1
+pageOverlay.Size = UDim2.new(1, 0, 1, 0)
+pageOverlay.ZIndex = 12
+pageOverlay.Image = "rbxassetid://170279713"
+pageOverlay.ImageTransparency = 0.1
+
+-- Close Button
+local close = Instance.new("TextButton", KillMenuSection)
+close.BackgroundTransparency = 1
+close.Position = UDim2.new(0, 8, 0, 10)
+close.Size = UDim2.new(0, 20, 0, 20)
+close.ZIndex = 14
+close.Font = Enum.Font.Cartoon
+close.Text = "X"
+close.TextColor3 = Color3.fromRGB(255, 255, 255) -- CHANGED: White text
+close.TextSize = 17
+
+-- Kill Menu Content Frame
+local KillMenuContent = Instance.new("ScrollingFrame", KillMenuSection)
+KillMenuContent.BackgroundTransparency = 1
+KillMenuContent.Position = UDim2.new(0, 10, 0, 40)
+KillMenuContent.Size = UDim2.new(1, -20, 1, -50)
+KillMenuContent.CanvasSize = UDim2.new(0, 0, 0, 0)
+KillMenuContent.ScrollBarThickness = 4
+KillMenuContent.ZIndex = 13
+KillMenuContent.Parent = KillMenuSection
+
+-- Giant Red Screen Effect
+local RedScreen = Instance.new("Frame")
+RedScreen.Size = UDim2.new(2, 0, 2, 0)
+RedScreen.Position = UDim2.new(-0.5, 0, -0.5, 0)
+RedScreen.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+RedScreen.BackgroundTransparency = 1
+RedScreen.BorderSizePixel = 0
+RedScreen.ZIndex = 5
+RedScreen.Visible = false
+RedScreen.Parent = ScreenGui
+
+-- Color Correction for Desaturation
+local ColorCorrection = Instance.new("ColorCorrectionEffect")
+ColorCorrection.Saturation = 0
+ColorCorrection.Enabled = false
+ColorCorrection.Parent = game:GetService("Lighting")
+_G.DeathNoteColorCorrection = ColorCorrection
+
+-- Animation Functions
+local function fadeRedScreen(targetTransparency, duration)
+    if not RedScreen.Visible then
+        RedScreen.Visible = true
+    end
+    local tweenInfo = TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    local tween = TweenService:Create(RedScreen, tweenInfo, {BackgroundTransparency = targetTransparency})
+    tween:Play()
+    return tween
+end
+
+-- NEW: Function to fade out selection elements over 5 seconds
+local function fadeOutSelection()
+    if currentHighlight then
+        local tweenInfo = TweenInfo.new(5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+        local fillTween = TweenService:Create(currentHighlight, tweenInfo, {
+            FillTransparency = 1,
+            OutlineTransparency = 1
+        })
+        fillTween:Play()
+        
+        -- Store the original transparency values for later restoration
+        if not _G.OriginalHighlightProperties then
+            _G.OriginalHighlightProperties = {
+                FillTransparency = currentHighlight.FillTransparency,
+                OutlineTransparency = currentHighlight.OutlineTransparency
+            }
+        end
+    end
+    
+    if SelectionLine then
+        local tweenInfo = TweenInfo.new(5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+        local lineTween = TweenService:Create(SelectionLine, tweenInfo, {Transparency = 1})
+        lineTween:Play()
+    end
+    
+    -- Disconnect the line update connection
+    if lineConnection then
+        lineConnection:Disconnect()
+        lineConnection = nil
+    end
+end
+
+-- NEW: Function to fade in selection elements over 3 seconds
+local function fadeInSelection()
+    if selectedNPC and currentHighlight then
+        -- Restore the highlight with fade in
+        local tweenInfo = TweenInfo.new(3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+        local fillTween = TweenService:Create(currentHighlight, tweenInfo, {
+            FillTransparency = _G.OriginalHighlightProperties and _G.OriginalHighlightProperties.FillTransparency or 0.8,
+            OutlineTransparency = _G.OriginalHighlightProperties and _G.OriginalHighlightProperties.OutlineTransparency or 0.3
+        })
+        fillTween:Play()
+    end
+    
+    if selectedNPC and SelectionLine then
+        -- Restore the line with fade in
+        local tweenInfo = TweenInfo.new(3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+        local lineTween = TweenService:Create(SelectionLine, tweenInfo, {Transparency = 0})
+        lineTween:Play()
+        
+        -- Reconnect the line update connection
+        if not lineConnection then
+            lineConnection = RunService.RenderStepped:Connect(updateSelectionLine)
+        end
+    end
+end
+
+local function animateHybridIn()
+    HybridFrame.Visible = true
+    HybridFrame.Position = UDim2.new(0.5, -320, 1.5, 0)
+    
+    local tween = TweenService:Create(
+        HybridFrame, 
+        TweenInfo.new(0.6, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+        {Position = UDim2.new(0.5, -320, 0.5, -237.5)}
+    )
+    tween:Play()
+    
+    -- Fade in selection elements over 3 seconds when GUI opens
+    task.delay(0.1, function()
+        fadeInSelection()
+    end)
+end
+
+local function animateHybridOut()
+    local tween = TweenService:Create(
+        HybridFrame, 
+        TweenInfo.new(0.5, Enum.EasingStyle.Cubic, Enum.EasingDirection.In),
+        {Position = UDim2.new(0.5, -320, 1.5, 0)}
+    )
+    tween:Play()
+    
+    -- Fade out selection elements over 5 seconds when GUI closes
+    fadeOutSelection()
+    
+    task.delay(0.5, function()
+        HybridFrame.Visible = false
+    end)
+end
+
+-- Toggle Hybrid GUI
+local function toggleHybridGUI()
+    if HybridFrame.Visible then
+        fadeRedScreen(1, 2)
+        animateHybridOut()
+    else
+        ColorCorrection.Enabled = true
+        fadeRedScreen(0.7, 2)
+        animateHybridIn()
+        loadNPCs()
+    end
+end
+
+-- Open Animation for Notebook Button
+open.MouseButton1Down:Connect(function()
+    toggleHybridGUI()
+end)
+
+-- Close button event
+close.MouseButton1Down:Connect(function()
+    toggleHybridGUI()
+end)
+
+-- Line from player to selected NPC
+local SelectionLine = Instance.new("Part")
+SelectionLine.Name = "SelectionLine"
+SelectionLine.Anchored = true
+SelectionLine.CanCollide = false
+SelectionLine.Material = Enum.Material.Neon
+SelectionLine.BrickColor = BrickColor.new("White")
+SelectionLine.Transparency = 1
+SelectionLine.Parent = workspace
+_G.DeathNoteSelectionLine = SelectionLine
+
+-- Shinigami Eyes Indicator - STAYS IN BOTTOM LEFT
+local EyesIndicator = Instance.new("TextLabel")
+EyesIndicator.Size = UDim2.new(0, 150, 0, 30)
+EyesIndicator.Position = UDim2.new(0, 10, 1, -40)
+EyesIndicator.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+EyesIndicator.TextColor3 = Color3.fromRGB(255, 255, 255)
+EyesIndicator.Text = "Shinigami Eyes: OFF"
+EyesIndicator.Font = Enum.Font.GothamBold
+EyesIndicator.TextSize = 12
+EyesIndicator.Visible = false
+EyesIndicator.ZIndex = 11
+EyesIndicator.Parent = ScreenGui
+
+-- Variables
+local selectedNPC = nil
+local selectedDeathMethod = nil
+local shinigamiEyesActive = false
+local lineConnection = nil
+local currentHighlight = nil
+local SelectedLabel = nil
+local NPCListFrame = nil
+local currentSelectedNPCButton = nil -- NEW: Track currently selected NPC button
+
+-- NEW: Store name labels and entity highlights for Shinigami Eyes
+local nameLabels = {}
+local entityHighlights = {}
+
+-- NEW: Function to create thought bubble name labels (SMALLER SIZE)
+local function createNameLabel(entity, isPlayer)
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "ShinigamiNameLabel"
+    billboard.Size = UDim2.new(0, 120, 0, 30) -- REDUCED SIZE: 200% smaller (was 200x50, now 120x30)
+    billboard.ExtentsOffset = Vector3.new(0, 2, 0) -- Reduced offset for stability
+    billboard.AlwaysOnTop = true
+    billboard.MaxDistance = 150 -- Reduced max distance
+    billboard.StudsOffset = Vector3.new(0, 3, 0) -- Fixed position for stability
+    
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, 0, 1, 0)
+    frame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    frame.BackgroundTransparency = 0.3
+    frame.BorderSizePixel = 0
+    frame.Parent = billboard
+    
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0.2, 0)
+    corner.Parent = frame
+    
+    local nameLabel = Instance.new("TextLabel")
+    nameLabel.Size = UDim2.new(0.9, 0, 0.8, 0)
+    nameLabel.Position = UDim2.new(0.05, 0, 0.1, 0)
+    nameLabel.BackgroundTransparency = 1
+    nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    nameLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    nameLabel.TextStrokeTransparency = 0
+    nameLabel.Font = Enum.Font.GothamBold
+    nameLabel.TextSize = 10 -- Smaller text size
+    nameLabel.TextScaled = false -- Disable text scaling for stability
+    nameLabel.Parent = frame
+    
+    -- Set the true name
+    if isPlayer then
+        nameLabel.Text = entity.Name -- Player's real username
+    else
+        nameLabel.Text = entity.Name -- NPC's true name from game files
+    end
+    
+    billboard.Parent = entity:FindFirstChild("Head") or entity:FindFirstChild("HumanoidRootPart") or entity
+    
+    -- Store reference
+    nameLabels[entity] = billboard
+    
+    return billboard
+end
+
+-- NEW: Function to update name label sizes based on distance (MORE STABLE)
+local function updateNameLabels()
+    if not shinigamiEyesActive then return end
+    
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+    
+    for entity, billboard in pairs(nameLabels) do
+        if entity.Parent then
+            local rootPart = entity:FindFirstChild("HumanoidRootPart") or entity:FindFirstChild("Head")
+            if rootPart then
+                local distance = (camera.CFrame.Position - rootPart.Position).Magnitude
+                -- More stable scaling with smaller range
+                local scale = math.clamp(40 / distance, 0.4, 1.2) -- Reduced scaling range for stability
+                billboard.Size = UDim2.new(0, 120 * scale, 0, 30 * scale)
+                
+                -- Less frequent text size updates for stability
+                local textLabel = billboard:FindFirstChildWhichIsA("TextLabel")
+                if textLabel and tick() % 0.5 < 0.1 then -- Only update every 0.5 seconds
+                    textLabel.TextSize = math.floor(10 * scale)
+                end
+            end
+        else
+            billboard:Destroy()
+            nameLabels[entity] = nil
+        end
+    end
+end
+
+-- NEW: Function to highlight entities in red (NPCs AND Players)
+local function highlightEntity(entity, isPlayer)
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "ShinigamiEntityHighlight"
+    highlight.FillColor = Color3.fromRGB(255, 0, 0)
+    highlight.OutlineColor = Color3.fromRGB(255, 100, 100)
+    highlight.FillTransparency = 0.7
+    highlight.OutlineTransparency = 0.3
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Adornee = entity
+    highlight.Parent = entity
+    
+    entityHighlights[entity] = highlight
+    return highlight
+end
+
+-- Update selection line between player and NPC
+local function updateSelectionLine()
+    if selectedNPC and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+        local npcRoot = selectedNPC:FindFirstChild("HumanoidRootPart")
+        local playerRoot = player.Character.HumanoidRootPart
+        
+        if npcRoot and playerRoot then
+            local playerPos = playerRoot.Position
+            local npcPos = npcRoot.Position
+            local distance = (playerPos - npcPos).Magnitude
+            
+            local center = (playerPos + npcPos) / 2
+            SelectionLine.Size = Vector3.new(0.1, 0.1, distance)
+            SelectionLine.CFrame = CFrame.lookAt(center, npcPos)
+            SelectionLine.Transparency = 0
+        end
+    else
+        SelectionLine.Transparency = 1
+    end
+end
+
+-- Highlight function
+local function highlightNPC(npc)
+    if currentHighlight then
+        currentHighlight:Destroy()
+        currentHighlight = nil
+    end
+    
+    local highlight = Instance.new("Highlight")
+    highlight.FillColor = Color3.fromRGB(255, 0, 0)
+    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+    highlight.FillTransparency = 0.8
+    highlight.OutlineTransparency = 0.3
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Adornee = npc
+    highlight.Parent = npc
+    
+    currentHighlight = highlight
+    _G.DeathNoteCurrentHighlight = highlight
+end
+
+local function clearHighlight()
+    if currentHighlight then
+        currentHighlight:Destroy()
+        currentHighlight = nil
+    end
+    if _G.DeathNoteCurrentHighlight then
+        _G.DeathNoteCurrentHighlight:Destroy()
+        _G.DeathNoteCurrentHighlight = nil
+    end
+end
+
+-- NEW: Function to reset all NPC button colors to default
+local function resetNPCButtonColors()
+    if NPCListFrame then
+        for _, child in ipairs(NPCListFrame:GetChildren()) do
+            if child:IsA("TextButton") then
+                child.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+            end
+        end
+    end
+end
+
+-- Create Kill Menu GUI Elements with Rectangles
+local function createKillMenu()
+    local yOffset = 0
+    
+    -- NPC List Section with Rectangle Background
+    local npcListRect = Instance.new("Frame")
+    npcListRect.Size = UDim2.new(1, 0, 0, 150)
+    npcListRect.Position = UDim2.new(0, 0, 0, yOffset)
+    npcListRect.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+    npcListRect.BackgroundTransparency = 0.5
+    npcListRect.ZIndex = 13
+    npcListRect.Parent = KillMenuContent
+    yOffset = yOffset + 5
+
+    local npcListLabel = Instance.new("TextLabel")
+    npcListLabel.Size = UDim2.new(1, 0, 0, 20)
+    npcListLabel.Position = UDim2.new(0, 5, 0, yOffset)
+    npcListLabel.BackgroundTransparency = 1
+    npcListLabel.TextColor3 = Color3.fromRGB(255, 255, 255) -- CHANGED: White text
+    npcListLabel.Text = "Nearby NPCs:"
+    npcListLabel.Font = Enum.Font.Garamond
+    npcListLabel.TextSize = 14
+    npcListLabel.TextXAlignment = Enum.TextXAlignment.Left
+    npcListLabel.ZIndex = 14
+    npcListLabel.Parent = KillMenuContent
+    yOffset = yOffset + 25
+
+    -- NPC List Frame
+    NPCListFrame = Instance.new("ScrollingFrame")
+    NPCListFrame.Size = UDim2.new(1, -10, 0, 110)
+    NPCListFrame.Position = UDim2.new(0, 5, 0, yOffset)
+    NPCListFrame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    NPCListFrame.BackgroundTransparency = 0.5
+    NPCListFrame.BorderSizePixel = 0
+    NPCListFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+    NPCListFrame.ScrollBarThickness = 6
+    NPCListFrame.ZIndex = 14
+    NPCListFrame.Parent = KillMenuContent
+    yOffset = yOffset + 120
+
+    -- Selected NPC Section with Rectangle Background
+    local selectedRect = Instance.new("Frame")
+    selectedRect.Size = UDim2.new(1, 0, 0, 40)
+    selectedRect.Position = UDim2.new(0, 0, 0, yOffset)
+    selectedRect.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+    selectedRect.BackgroundTransparency = 0.5
+    selectedRect.ZIndex = 13
+    selectedRect.Parent = KillMenuContent
+    yOffset = yOffset + 5
+
+    SelectedLabel = Instance.new("TextLabel")
+    SelectedLabel.Size = UDim2.new(1, 0, 0, 30)
+    SelectedLabel.Position = UDim2.new(0, 5, 0, yOffset)
+    SelectedLabel.BackgroundTransparency = 1
+    SelectedLabel.TextColor3 = Color3.fromRGB(255, 255, 255) -- CHANGED: White text
+    SelectedLabel.Text = "Selected: None"
+    SelectedLabel.Font = Enum.Font.Garamond
+    SelectedLabel.TextSize = 16
+    SelectedLabel.TextXAlignment = Enum.TextXAlignment.Left
+    SelectedLabel.ZIndex = 14
+    SelectedLabel.Parent = KillMenuContent
+    yOffset = yOffset + 40
+
+    -- Death Methods Section with Rectangle Background
+    local methodsRect = Instance.new("Frame")
+    methodsRect.Size = UDim2.new(1, 0, 0, 70)
+    methodsRect.Position = UDim2.new(0, 0, 0, yOffset)
+    methodsRect.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+    methodsRect.BackgroundTransparency = 0.5
+    methodsRect.ZIndex = 13
+    methodsRect.Parent = KillMenuContent
+    yOffset = yOffset + 5
+
+    local methodsLabel = Instance.new("TextLabel")
+    methodsLabel.Size = UDim2.new(1, 0, 0, 20)
+    methodsLabel.Position = UDim2.new(0, 5, 0, yOffset)
+    methodsLabel.BackgroundTransparency = 1
+    methodsLabel.TextColor3 = Color3.fromRGB(255, 255, 255) -- CHANGED: White text
+    methodsLabel.Text = "Death Methods:"
+    methodsLabel.Font = Enum.Font.Garamond
+  
